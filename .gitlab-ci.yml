@@ -1,0 +1,6 @@
+stages:
+  - deploy
+
+
+deploy-on-dev:
+  stage: deploy

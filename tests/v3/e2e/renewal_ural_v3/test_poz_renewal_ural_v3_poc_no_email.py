@@ -1,0 +1,145 @@
+import allure
+import pytest
+
+import urls
+from common_api.base_api import BaseAPI
+from common_api.provide import Provide
+from models.camunda_activities.renewal import RenewalV3
+from models.form_enums.renewal import RenewalFormUralV3
+from models.form_enums.secondary_documents import SecondaryDocumentsV3
+from services.process_check_service import ProcessCheckService
+from tests.v3.e2e.pom.pricelist_page import PricelistPage
+from tests.v3.e2e.pom.address_page import AddressPage
+from tests.v3.e2e.pom.client_page import ClientPage
+from tests.v3.e2e.pom.delivery_page import DeliveryPage
+from tests.v3.e2e.pom.document_attorney_page import DocumentAttorneyPage
+from tests.v3.e2e.pom.document_primary_page import DocumentPrimaryPage
+from tests.v3.e2e.pom.email_confirm_page import EmailConfirmPage
+from tests.v3.e2e.pom.employee_confirm_page import EmployeeConfirmPage
+from tests.v3.e2e.pom.equipment_page import EquipmentPage
+from tests.v3.e2e.pom.login_page import LoginPage
+from tests.v3.e2e.pom.offer_page import OfferPage
+from tests.v3.e2e.pom.pdf_preview_page import PdfPreviewPage
+from tests.v3.e2e.pom.register_page import RegisterPage
+from tests.v3.e2e.pom.sms_signature_page import SmsSignaturePage
+from tests.v3.e2e.pom.waiting_page import WaitingPage
+
+
+class TestE2ERenewalUralV3PocNoEmail:
+    # source_value = ['CRM_VOLGA_V3', 'CRM_SOUTH_V3', 'CRM_SIBERIA_V3',
+    # 'CRM_NORTH_WEST_V3' 'CRM_URAL_V3', 'CRM_FAR_EAST_V3']
+    source_value = ['CRM_URAL_V3']
+    type_task = ['RENEWAL']
+
+    @pytest.fixture(scope="function")
+    def setup(self, session, test_context, task_repository):
+        url = urls.BASE_URL_FRONT_DEV_APP
+        path = urls.URAL_PATH
+        self.base_api = BaseAPI(session, url, path, test_context=test_context)
+        self.register_page = RegisterPage(self.base_api)
+        self.login_page = LoginPage(self.base_api, task_repository)
+        self.pricelist_page = PricelistPage(self.base_api)
+        self.offer_page = OfferPage(self.base_api)
+        self.client_page = ClientPage(self.base_api)
+        self.email_confirm_page = EmailConfirmPage(self.base_api, task_repository)
+        self.document_primary_page = DocumentPrimaryPage(self.base_api)
+        self.document_attorney_page = DocumentAttorneyPage(self.base_api)
+        self.address_page = AddressPage(self.base_api)
+        self.delivery_page = DeliveryPage(self.base_api)
+        self.equipment_page = EquipmentPage(self.base_api)
+        self.waiting_page = WaitingPage(self.base_api)
+        self.pdf_preview_page = PdfPreviewPage(self.base_api)
+        self.employee_confirm_page = EmployeeConfirmPage(self.base_api)
+        self.sms_signature_page = SmsSignaturePage(self.base_api, task_repository)
+        self.process_checker = ProcessCheckService(test_context, task_repository)
+
+    @pytest.mark.usefixtures("setup")
+    @pytest.mark.parametrize('source_value', source_value)
+    @pytest.mark.parametrize('type_task', type_task)
+    @pytest.mark.camunda_path(RenewalV3.happy_path_without_preview_activities_ids.value)
+    @pytest.mark.poc
+    @pytest.mark.no_email
+    def test_e2e_renewal_v3_poc_no_email(self, test_context, document_service, prepare_test_data_renewal_v3):
+        with allure.step("Check task status is ACTIVE"):
+            self.process_checker.check_status_is_active()
+
+        with allure.step("Login"):
+            self.register_page.register()
+            self.login_page.login().find_task()
+            step_view_response = self.login_page.step()
+            test_context.set_param("current_view", step_view_response.get("view"))
+            assert test_context.get_param("current_view") == RenewalFormUralV3.URAL_RENEWAL_EFD_PRICELIST.value
+
+        with allure.step("The client explores the price list"):
+            self.process_checker.check_convert_price_list()
+            self.pricelist_page.get_payment().get_price_list().next()
+            step_view_response = self.pricelist_page.step()
+            test_context.set_param("current_view", step_view_response.get("view"))
+            assert test_context.get_param("current_view") == RenewalFormUralV3.URAL_RENEWAL_EFD_OFFER.value
+
+        with allure.step("Accept offer"):
+            self.offer_page.get_offer().settings().next()
+            step_view_response = self.offer_page.step()
+            test_context.set_param("current_view", step_view_response.get("view"))
+            assert test_context.get_param("current_view") == RenewalFormUralV3.URAL_RENEWAL_EFD_CLIENT.value
+
+        with allure.step("The client checks client data"):
+            self.client_page.get_client_fields().next()
+            step_view_response = self.client_page.step()
+            test_context.set_param("current_view", step_view_response.get("view"))
+            assert test_context.get_param("current_view") == SecondaryDocumentsV3.UNIFORM_DOCUMENT_PRIMARY.value
+
+        with allure.step("The client checks the passport data"):
+            self.document_primary_page.get_nationality().get_document_primary().next()
+            step_view_response = self.document_primary_page.step()
+            test_context.set_param("current_view", step_view_response.get("view"))
+            assert test_context.get_param("current_view") == RenewalFormUralV3.URAL_RENEWAL_EFD_ADDRESS.value
+
+        with allure.step("The client checks addresses"):
+            self.address_page.get_addresses().next()
+            step_view_response = self.address_page.step()
+            test_context.set_param("current_view", step_view_response.get("view"))
+            assert test_context.get_param("current_view") == RenewalFormUralV3.URAL_RENEWAL_EFD_DELIVERY.value
+
+        with allure.step("The client chooses the delivery method"):
+            self.delivery_page.get_delivery_methods().alternative()
+            step_view_response = self.delivery_page.step()
+            test_context.set_param("current_view", step_view_response.get("view"))
+            assert test_context.get_param("current_view") == RenewalFormUralV3.URAL_RENEWAL_EFD_WAITING.value
+
+        with allure.step("Waiting page"):
+            step_view_response = self.waiting_page.wait_get_step(5)
+            test_context.set_param("current_view", step_view_response.get("view"))
+            assert test_context.get_param("current_view") == RenewalFormUralV3.URAL_RENEWAL_EFD_PDF_PREVIEW.value
+
+        with allure.step("Show documents preview"):
+            self.pdf_preview_page.get_files().next()
+            step_view_response = self.pdf_preview_page.step()
+            test_context.set_param("current_view", step_view_response.get("view"))
+            assert test_context.get_param("current_view") == RenewalFormUralV3.URAL_RENEWAL_EFD_SIGNATURE.value
+
+        with allure.step("Client sign documents with sms code"):
+            self.sms_signature_page.signature().next()
+            step_view_response = self.sms_signature_page.step()
+            self.sms_signature_page.get_payment().get_price_list()
+            test_context.set_param("current_view", step_view_response.get("view"))
+            assert test_context.get_param("current_view") == RenewalFormUralV3.URAL_RENEWAL_EFD_COMPLETE.value
+
+        with allure.step("PROVIDE"):
+            Provide.provide_common(test_context.get_param("task_id"), test_context.get_param("source_value"))
+
+        with allure.step("Wait finishing business process"):
+            self.waiting_page.wait(10)
+
+        with allure.step("Check task status is COMPLETED and clean personal data"):
+            self.process_checker.check_status_is_completed()
+
+        with allure.step("Check clear personal data"):
+            self.process_checker.check_clear_personal_data()
+
+        with allure.step("Check Camunda activities path"):
+            self.process_checker.check_camunda_activities_path()
+
+        with allure.step("Attach document to report"):
+            document_service.download_and_attach_documents()
+
